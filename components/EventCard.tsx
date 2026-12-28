@@ -35,7 +35,6 @@ const EventCard = ({ title, image, slug, location, date, time }: Props) => {
         className="poster"
       />
       <div className="flex flex-row gap-2">
-        <p>{slug}</p>
         <Image src="/icons/pin.svg" alt="location" width={14} height={14} />
         <p>{location}</p>
       </div>
