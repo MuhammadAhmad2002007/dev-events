@@ -31,7 +31,7 @@ const cached: MongooseCache =
  *
  * @throws If `MONGODB_URI` is missing or the initial connection fails.
  */
-export async function connectToDatabase(): Promise<Mongoose> {
+export async function connectDb(): Promise<Mongoose> {
   // A live connection already exists: reuse it.
   if (cached.conn) {
     return cached.conn;

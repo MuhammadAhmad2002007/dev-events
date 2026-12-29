@@ -1,5 +1,5 @@
 // Single entry point for the database layer.
-export { Event } from "./event.model";
-export type { EventDocument } from "./event.model";
-export { Booking } from "./booking.model";
-export type { BookingDocument } from "./booking.model";
+export { default as Event } from "./event.model";
+export type { IEvent } from "./event.model";
+export { default as Booking } from "./booking.model";
+export type { IBooking } from "./booking.model";
