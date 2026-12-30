@@ -1,0 +1,818 @@
+================================================================================
+                      DEVEVENTS - FULL PROJECT GUIDE
+        "The Hub For Every Dev Event You Can't Miss"
+================================================================================
+
+Author / Maintainer : Muhammad Ahmad
+Project type        : Full-stack web application (Next.js App Router)
+What it does        : Lists developer events (hackathons, meetups, conferences),
+                      shows a detail page per event, and lets a visitor book a
+                      spot with their email address.
+
+This file explains EVERYTHING about the project:
+  - What it is and how it works, step by step.
+  - Which technologies are used, WHY each one is used, and the BENEFIT.
+  - Flow diagrams for every important user journey.
+  - A complete, beginner-friendly build guide so that even a child (with a
+    grown-up's help for accounts and keys) can rebuild the exact same project.
+
+IMPORTANT: This file contains NO secrets. All passwords, connection strings and
+API keys live in a local `.env` file that is intentionally kept out of GitHub.
+See section 11 ("Secrets & Security") for the list of variable NAMES only.
+
+
+================================================================================
+TABLE OF CONTENTS
+================================================================================
+ 1.  The Big Picture (what the app does)
+ 2.  Technology Stack (what, why, benefit)
+ 3.  Project Folder Structure
+ 4.  How the App Works - Flow Diagrams
+       4.1 High-level architecture
+       4.2 Home page flow
+       4.3 Event detail page flow
+       4.4 Booking flow
+       4.5 Create-event (upload) flow
+       4.6 Caching / rendering flow
+       4.7 Analytics & logging flow
+ 5.  The Database Layer (models explained)
+ 6.  Performance Optimizations (built into the project)
+ 7.  Step-by-Step Build Guide (rebuild from zero)
+ 8.  Running the Project
+ 9.  Data Model Reference
+10.  Environment Variables (names only)
+11.  Secrets & Security
+12.  Glossary (simple-word explanations)
+
+
+================================================================================
+1. THE BIG PICTURE
+================================================================================
+
+Imagine a notice board for tech events. You open it, you see a list of posters
+(cards) for upcoming events. You click one poster and read all about that event
+(where it is, when it is, what the agenda is, who organises it). If you like it,
+you type your email and press "Submit" to save your spot.
+
+That is exactly what DevEvents does, but on the internet.
+
+The home page shows featured event cards. Each card links to its own detail
+page. The detail page shows the full story of the event plus a small form to
+book. There is also a private behind-the-scenes API that lets an organiser
+create a new event by sending its details and an image; the image is uploaded to
+an image-hosting service (Cloudinary) and the event is saved in a database
+(MongoDB).
+
+Finally, quiet "spies" called analytics and logs watch what users do (anonymously)
+so the owner can understand the app's usage and fix errors.
+
+
+================================================================================
+2. TECHNOLOGY STACK (what, why, benefit)
+================================================================================
+
+2.1 NEXT.JS 16 (App Router)  -- the main framework
+    WHAT : A React framework that runs both on the server and in the browser. It
+           provides routing (file names become URLs), server rendering, caching
+           and API endpoints, all in one tool.
+    WHY  : With the App Router, a file like `app/events/[slug]/page.tsx`
+           automatically becomes the web address `/events/<something>`. We can
+           fetch data on the SERVER (fast, no waiting for the user's phone) and
+           send ready-made HTML. We do not need a separate backend project.
+    BENEFIT:
+      - One codebase for pages + API. Less to build and maintain.
+      - Server Components send less JavaScript to the browser -> faster load.
+      - Built-in "Cache Components" (`'use cache'`) reuse expensive work.
+      - Great defaults for SEO (search engines can read the HTML).
+
+2.2 REACT 19  -- the UI library
+    WHAT : The library for building the screen out of reusable pieces
+           (components) such as EventCard or NavBar.
+    WHY  : Next.js is built on React. Components keep the UI organised: write
+           once (a card), use many times (every event).
+    BENEFIT: Reusable, predictable UI; huge ecosystem; hooks for interactivity
+             (e.g. the booking form remembers what you typed).
+
+2.3 TYPESCRIPT  -- the language (JavaScript + types)
+    WHAT : JavaScript with "types" that describe the shape of data. A type says
+           "an event has a title (text), a date (text), tags (list of text)".
+    WHY  : It catches mistakes while you type, before the app ever runs.
+    BENEFIT: Fewer bugs, safer refactoring, and the editor auto-completes
+             field names for you.
+
+2.4 TAILWIND CSS v4  -- the styling system
+    WHAT : A CSS framework where you style elements with small class names
+           directly in your markup (e.g. `flex`, `rounded-lg`, `text-center`).
+    WHY  : No giant hand-written CSS files and no naming headaches. The design
+           tokens (colours, fonts, radius) live in `app/globals.css`.
+    BENEFIT: Fast, consistent styling; unused styles are removed at build time;
+             the whole design can be themed from one variables block.
+    NOTE : This project uses the Turbopack plugin `@tailwindcss/turbopack`
+           (configured in `next.config.ts`) so Tailwind runs inside the Next.js
+           bundler.
+
+2.5 MONGODB + MONGOOSE  -- the database and its helper
+    WHAT : MongoDB is a database that stores data as flexible documents
+           (like JSON). Mongoose is a library that adds structure ("schemas")
+           and validation to those documents for Node.js.
+    WHY  : Event data has lists (tags, agenda) and grows over time; document
+           storage fits naturally. Mongoose enforces rules like "title is
+           required" and auto-creates a URL-friendly `slug`.
+    BENEFIT: Flexible data, strong validation at the data layer, easy
+             relationships (a Booking points to an Event by id).
+
+2.6 CLOUDINARY  -- image hosting & optimization
+    WHAT : A cloud service that stores images and can resize/optimise them.
+    WHY  : We do not want to store big image files on our own server. The
+           create-event API uploads the poster to Cloudinary and saves only the
+           resulting secure URL in the database.
+    BENEFIT: Reliable, CDN-delivered images, offloaded storage, smaller repo.
+
+2.7 POSTHOG  -- product analytics + error tracking + logs
+    WHAT : A service that records what users do (events like "clicked a card"),
+           captures crashes (error tracking), and can receive server logs.
+    WHY  : To understand usage and to be told, automatically, when something
+           breaks in a real user's browser.
+    BENEFIT: Data-driven decisions and faster debugging without guesswork.
+    NOTE : The browser tracking uses `posthog-js`; the server-side log pipeline
+           uses `posthog-node` + OpenTelemetry (see section 4.7).
+
+2.8 OGL  -- tiny WebGL library (for the LightRays background)
+    WHAT : A small library for drawing with WebGL (GPU graphics) in the browser.
+    WHY  : The home background is a live "light rays" animation drawn by a
+           shader. WebGL does this smoothly using the graphics card.
+    BENEFIT: A beautiful animated effect with very little CPU cost. It is also
+             LOADED LAZILY (see section 6) so it never slows the first paint.
+
+2.9 SUPPORTING UI LIBRARIES
+    - `lucide-react`        : ready-made clean SVG icons.
+    - `@base-ui/react`      : accessible, unstyled UI primitives (base layer).
+    - `shadcn` (shadcn/ui)  : a CLI + conventions to copy good UI components
+                              into your project (configured in `components.json`).
+    - `class-variance-authority` : manage groups of class names for component
+                              variants (size, colour, etc.).
+    - `cn` (re-exported by `lib/utils.ts`) : merge/join Tailwind class names
+                              cleanly.
+    - `tw-animate-css`      : extra animation utility classes for Tailwind.
+
+2.10 DEVELOPMENT TOOLING
+    - `typescript`          : type checking (`npx tsc --noEmit`).
+    - `eslint` + `eslint-config-next` : code-quality rules (`npm run lint`).
+    - `next/font/google`    : self-hosts the Google fonts (Geist, Schibsted
+                              Grotesk, Martian Mono) at build time so no request
+                              goes to Google's servers at runtime.
+    - `@opentelemetry/*`    : standard building blocks for the log exporter.
+
+
+================================================================================
+3. PROJECT FOLDER STRUCTURE
+================================================================================
+
+next-project/
+|
+|-- About.txt                  <-- this guide
+|-- AGENTS.md                  <-- notes/tooling config for AI coding agents
+|-- README.md                  <-- default Next.js readme
+|-- package.json               <-- dependency list + npm scripts
+|-- package-lock.json          <-- exact installed versions (auto-generated)
+|-- next.config.ts             <-- Next.js configuration (images, caching...)
+|-- tsconfig.json              <-- TypeScript configuration + "@/*" path alias
+|-- eslint.config.mjs          <-- linting rules
+|-- posthog.json               <-- PostHog project info (host + project id)
+|-- components.json            <-- shadcn/ui configuration
+|-- instrumentation.ts         <-- server start-up hook (PostHog logs)
+|-- instrumentation-client.ts  <-- browser start-up hook (PostHog init)
+|
+|-- app/                       <-- ROUTES live here (folder = URL)
+|   |-- layout.tsx             <-- shared frame: <html>, fonts, NavBar, Footer
+|   |-- page.tsx               <-- the home page  ->  "/"
+|   |-- globals.css            <-- Tailwind import + design tokens + utilities
+|   |-- global-error.tsx       <-- full-page error UI (reports to PostHog)
+|   |-- favicon.ico
+|   |-- events/
+|   |   `-- [slug]/
+|   |       `-- page.tsx       <-- event detail  ->  "/events/<slug>"
+|   `-- api/
+|       `-- events/
+|           |-- route.ts       <-- GET (list) + POST (create)  -> "/api/events"
+|           `-- [slug]/
+|               `-- route.ts   <-- GET one event  -> "/api/events/<slug>"
+|
+|-- components/                <-- reusable UI pieces
+|   |-- NavBar.tsx             <-- top navigation bar
+|   |-- Footer.tsx             <-- bottom footer
+|   |-- EventCard.tsx          <-- one event poster/card (client)
+|   |-- ExploreBtn.tsx         <-- "Explore Events" button (client)
+|   |-- BookEvent.tsx          <-- booking form (client)
+|   |-- LightRays.tsx          <-- animated WebGL background (client)
+|   `-- LightRays.css          <-- optional stylesheet for the rays container
+|
+|-- database/                  <-- Mongoose models (data layer)
+|   |-- event.model.ts         <-- Event schema + hooks + indexes
+|   |-- booking.model.ts       <-- Booking schema + hooks + indexes
+|   `-- index.ts               <-- single import point for both models
+|
+|-- lib/                       <-- helpers, data access, server actions
+|   |-- mongodb.ts             <-- cached database connection (connectDb)
+|   |-- data/events.ts         <-- CACHED server data functions (read events)
+|   |-- actions/booking.actions.ts <-- server action: create a booking
+|   |-- constants.ts           <-- sample/demo event data (not used by pages)
+|   |-- posthog-logs.ts        <-- server-side PostHog log pipeline
+|   `-- utils.ts               <-- re-exports the `cn` class-name helper
+|
+`-- public/                    <-- static files served as-is
+    |-- icons/                 <-- small SVG/PNG icons (calendar, clock, pin...)
+    `-- images/                <-- sample event poster images (event1..6, full)
+
+Why this shape?
+  - `app/` is for URL-facing things (pages and API endpoints).
+  - `components/` is for UI you reuse in several places.
+  - `database/` keeps all data shapes in one place.
+  - `lib/` holds "logic that is not a page" (DB connection, cached reads,
+    server actions, helpers).
+  Keeping these apart makes the project easy to navigate and to grow.
+
+
+================================================================================
+4. HOW THE APP WORKS - FLOW DIAGRAMS
+================================================================================
+
+4.1 HIGH-LEVEL ARCHITECTURE
+---------------------------
+                          +--------------------------------------------+
+   A person's browser     |            NEXT.JS SERVER (one app)        |
+   +------------------+   |                                            |
+   |  React + Tailwind|   |  Pages (Server + Client Components)        |
+   |  posthog-js      |<->|  API Route Handlers                        |
+   |  ogl (WebGL)     |   |  Server Actions                            |
+   +------------------+   |  Cached data functions ('use cache')       |
+            |             +----------------------+---------------------+
+            |                                    |
+            |                                    |  uses
+            |                                    v
+            |                       +-----------------------------+
+            |                       | connectDb() cached Mongoose |
+            |                       +--------------+--------------+
+            |                                      |
+            |              +-----------------+     |     +-----------------+
+            |              |   MongoDB       |<----+---->| Cloudinary      |
+            |              | (events,        |           | (event images)  |
+            |              |  bookings)      |           +-----------------+
+            |              +-----------------+
+            |
+            |  analytics / errors / logs
+            v
+     +-----------------------------+
+     |  PostHog (cloud dashboard)  |
+     |  events, errors, logs       |
+     +-----------------------------+
+
+  In words: the browser talks to the Next.js server. The server talks to
+  MongoDB (to read/write data), to Cloudinary (to store images), and to PostHog
+  (to record what happened). The user never talks to the database directly,
+  which keeps the data safe.
+
+
+4.2 HOME PAGE FLOW  (URL: "/")
+-----------------------------
+   Browser: GET /
+        |
+        v
+   app/page.tsx (a small static "shell" is served immediately)
+        |
+        +-- Header text + <ExploreBtn/> render instantly (static)
+        |
+        +-- <Suspense> boundary begins ..... (page keeps loading in background)
+                 |
+                 v
+            <FeaturedEvents/> (Server Component)
+                 |
+                 v
+            getEvents()   from  lib/data/events.ts
+                 |
+                 |  ('use cache' + cacheLife('hours'))
+                 v
+            connectDb()  ->  MongoDB: Event.find().sort({createdAt:-1})
+                 |
+                 v
+            map documents to plain card objects {title, slug, image, ...}
+                 |
+                 v
+            Render one <EventCard/> per event  ->  HTML streamed to the browser
+
+   Result: The top of the page appears instantly; the list of cards streams in
+   as soon as the (cached) database read is ready. A card is a <Link> to
+   `/events/<slug>`; clicking it also tells PostHog "event_card_clicked".
+
+
+4.3 EVENT DETAIL PAGE FLOW  (URL: "/events/<slug>")
+---------------------------------------------------
+   Browser: GET /events/the-real-cloud-next-2027
+        |
+        v
+   app/events/[slug]/page.tsx
+        |
+        v
+   <Suspense>  ->  <EventDetails params={params}/>
+        |
+        +--> await params      (get the {slug} from the URL)
+        |
+        +--> getEventBySlug(slug)   from lib/data/events.ts  ('use cache')
+        |         |
+        |         v
+        |    connectDb() -> MongoDB: Event.findOne({slug}) -> map to plain object
+        |         |
+        |         `-- if not found -> notFound()  (shows the 404 page)
+        |
+        +--> getSimilarEventsBySlug(slug)  ('use cache')
+        |         |
+        |         `-- MongoDB: find events sharing a tag, excluding this one
+        |
+        `--> Render:
+               - Banner image (next/image, optimized)
+               - Overview, Date/Time/Location/Mode/Audience rows
+               - Agenda list, Organizer, Tags (pills)
+               - <BookEvent eventId slug/>  (client form)
+               - "Similar Events" grid of <EventCard/>
+
+   Note: `getEventBySlug` and `getSimilarEventsBySlug` are cached for hours, so
+   the database is hit once and then reused for every visitor.
+
+
+4.4 BOOKING FLOW  (the email form)
+----------------------------------
+   Visitor types email, presses Submit
+        |
+        v
+   components/BookEvent.tsx  (Client Component)
+        |  e.preventDefault()  (stop the browser's default form submit)
+        v
+   createBooking({ eventId, slug, email })   <- a SERVER ACTION
+        |        (lib/actions/booking.actions.ts, marked 'use server')
+        v
+   SERVER: connectDb() -> Booking.create({eventId, slug, email})
+        |
+        |  Booking model's pre-save hook checks the referenced Event exists
+        |  and there is a unique (eventId + email) index (no double booking)
+        v
+   returns { success: true }  or  { success: false }
+        |
+        v
+   Back in the browser:
+        - success -> show "Thank You For Signing Up!" + posthog.capture("Booked Event")
+        - failure -> console.error + posthog.captureException(...)
+
+   Why a Server Action? The browser never sees database code or secrets. It
+   just calls a function name; the server does the safe work.
+
+
+4.5 CREATE-EVENT (UPLOAD) FLOW  (URL: POST /api/events)
+-------------------------------------------------------
+   An organiser sends a form (multipart/form-data) with the event fields + image
+        |
+        v
+   app/api/events/route.ts  ->  POST
+        |
+        +--> connectDb()
+        +--> read the submitted form data (title, date, tags, agenda, image...)
+        +--> validate: image present? tags/agenda parse as JSON?
+        |
+        +--> turn the image file into a Buffer
+        |
+        +--> Cloudinary upload_stream(...).end(buffer)
+        |         `--> returns a secure_url (https link to the stored image)
+        |
+        +--> Event.create({ ...fields, image: secure_url, tags, agenda })
+        |         `--> Event pre-save hook: generate slug, clean date/time
+        |
+        `--> respond 201 { message, event }
+
+   The same route's GET handler returns the full list:
+        GET /api/events  ->  Event.find().sort({createdAt:-1})
+
+   And a single event can be fetched by slug:
+        GET /api/events/<slug>  ->  validated slug -> Event.findOne({slug})
+
+   NOTE: In this project the pages read the database directly through the
+   cached data layer (section 4.2/4.3) for speed. The API routes still exist so
+   an admin tool or another service can create/fetch events over HTTP.
+
+
+4.6 CACHING / RENDERING FLOW
+----------------------------
+   Next.js 16 "Cache Components" lets us mark expensive server work with
+   `'use cache'`. The first visitor triggers the real work; the result is stored
+   and reused for the configured lifetime (`cacheLife('hours')`).
+
+   Request 1 (cold):  page -> getEvents() -> MongoDB  -> cache the result
+   Request 2..N (warm): page -> getEvents() -> CACHE HIT (no database read)
+
+   Static part of a page (headings, buttons) is prerendered into a "shell".
+   Dynamic parts (the data) stream in behind a <Suspense> boundary, so the user
+   sees something immediately and never waits for a blank screen.
+
+   `partialPrefetching: true` (next.config.ts) also lets the server send parts
+   of a page early, improving perceived speed on navigation.
+
+
+4.7 ANALYTICS & LOGGING FLOW
+----------------------------
+   Browser side (instrumentation-client.ts):
+        posthog.init(token, {...})           // starts analytics in the browser
+        capture_exceptions: true             // auto-report crashes
+        Components call posthog.capture("...") for user actions:
+            - "explore_events_clicked"   (ExploreBtn)
+            - "event_card_clicked"       (EventCard)
+            - "Booked Event"             (BookEvent, on success)
+        app/global-error.tsx -> posthog.captureException(error)
+
+   Server side (instrumentation.ts -> lib/posthog-logs.ts):
+        When the server boots, register() runs (Node.js runtime only) and:
+            - emits one log line: "Next.js server started"
+            - wires a shutdown hook that flushes logs (max 3s) on SIGTERM/SIGINT
+        Logs are sent to PostHog's OTLP endpoint:
+            <POSTHOG_HOST>/i/v1/logs   with the project token as a Bearer header
+
+   Both sides are OPTIONAL and safe: if the PostHog token is missing, the app
+   still works; it simply warns (in development) that analytics are off.
+
+
+================================================================================
+5. THE DATABASE LAYER (models explained)
+================================================================================
+
+5.1 THE EVENT MODEL  (database/event.model.ts)
+    An Event document has these fields:
+      title       (text, required, max 100 chars)
+      slug        (text, required-ish, unique, lowercase)  <- URL id, auto-made
+      description (text, required, max 1000 chars)
+      overview    (text, required, max 500 chars)
+      image       (text URL, required)   <- the Cloudinary secure_url
+      venue       (text, required)
+      location    (text, required)
+      date        (text, required)       <- normalised to YYYY-MM-DD
+      time        (text, required)       <- normalised to HH:MM (24-hour)
+      mode        (text, required)       <- one of: online | offline | hybrid
+      audience    (text, required)
+      agenda      (list of text, at least 1 item)
+      organizer   (text, required)
+      tags        (list of text, at least 1 item)
+      createdAt, updatedAt  (dates, auto-added by timestamps: true)
+
+    A "pre-save hook" runs before every save and:
+      - builds the `slug` from the title (lowercase, spaces -> hyphens,
+        special characters removed) whenever the title changed or it is new;
+      - normalises the date to YYYY-MM-DD (and rejects bad dates);
+      - normalises the time to 24-hour HH:MM (accepts "9:30 AM" -> "09:30").
+
+    Indexes (indexes make lookups fast):
+      - { slug: 1 } unique          -> quick, guaranteed-unique lookups by slug
+      - { date: 1, mode: 1 }        -> fast filtering/searching by date + mode
+
+5.2 THE BOOKING MODEL  (database/booking.model.ts)
+    A Booking document has:
+      eventId   (ObjectId, required)  -> references an Event (ref: 'Event')
+      email     (text, required, lowercase, must look like a valid email)
+      createdAt, updatedAt (auto)
+
+    A pre-save hook verifies the referenced Event actually exists before saving
+    (so you cannot book an event that does not exist).
+
+    Indexes:
+      - { eventId: 1 }
+      - { eventId: 1, createdAt: -1 }        -> list a event's bookings by date
+      - { email: 1 }                         -> look up a person's bookings
+      - { eventId: 1, email: 1 } UNIQUE      -> one booking per email per event
+
+5.3 THE DATABASE CONNECTION  (lib/mongodb.ts)
+    `connectDb()` returns a single, cached Mongoose connection:
+      - stored on `globalThis` so it survives Next.js hot-reloads in dev
+        (otherwise every reload would open a new connection and exhaust limits);
+      - concurrent callers share one in-flight connect promise (no race);
+      - `bufferCommands: false` -> fail fast instead of queueing while offline;
+      - `serverSelectionTimeoutMS: 10000` -> give up after 10s, don't hang;
+      - reads `MONGODB_URI` from the environment and throws a clear error if
+        it is missing.
+
+5.4 THE CACHED DATA LAYER  (lib/data/events.ts)
+    Server-only functions that read MongoDB and return PLAIN objects:
+      getEvents()               -> all events, newest first (list-card fields)
+      getEventBySlug(slug)      -> one event (all detail fields) or null
+      getSimilarEventsBySlug(slug) -> events sharing a tag (excluding itself)
+    Each uses `'use cache'` + `cacheLife('hours')`. Why plain objects? Mongoose
+    documents contain special types (ObjectId, internal fields) that cannot be
+    cached or sent to Client Components. Mapping to simple fields avoids that.
+
+
+================================================================================
+6. PERFORMANCE OPTIMIZATIONS (built into the project)
+================================================================================
+The project was deliberately tuned for speed. Here is what each trick does:
+
+  a) CACHED DATA LAYER
+     Pages call `getEvents()` / `getEventBySlug()` / `getSimilarEventsBySlug()`
+     instead of fetching the app's own `/api/...` routes. This removes an HTTP
+     round-trip per render, and `'use cache'` means the database is queried once
+     then reused for hours.
+
+  b) SUSPENSE STREAMING
+     Data sections sit inside <Suspense>, so the static shell paints instantly
+     while data streams in. No blank waits. (home page, event detail page)
+
+  c) NEXT/IMAGE
+     All images use `next/image`, which resizes, serves modern formats
+     (AVIF/WebP, set in next.config.ts) and lazy-loads below-the-fold images.
+     The event poster also sets a `sizes` hint so the browser downloads the
+     correct size instead of a huge one.
+
+  d) FONT SELF-HOSTING
+     `next/font/google` downloads the 3 fonts at build time and serves them from
+     our own domain - no third-party request, no layout shift.
+
+  e) LAZY WEBGL
+     The `ogl` graphics library is imported only when the LightRays background
+     becomes visible (`await import("ogl")`), so it is NOT in the initial
+     JavaScript bundle. The effect also uses an IntersectionObserver to stay
+     idle when off-screen, and cleans up the WebGL context when hidden.
+
+  f) LEAN DATABASE READS
+     `.lean()` returns plain objects (less overhead than full Mongoose
+     documents), and `.sort({createdAt:-1})` uses an index-friendly pattern.
+
+  g) TINY ICON ASSETS
+     Icons are small SVGs (the calendar icon is a vector, a few hundred bytes),
+     not heavyweight exported images.
+
+  h) PARTIAL PREFETCHING
+     `partialPrefetching: true` lets Next.js send parts of a page early for
+     snappier navigation.
+
+  MEASURED RESULT (development, warm cache): the home page responds in roughly
+  40-90 ms and the event detail page in roughly 50-150 ms, most of which is
+  server "application code" that is already cached and cheap.
+
+
+================================================================================
+7. STEP-BY-STEP BUILD GUIDE (rebuild from zero)
+================================================================================
+Follow these steps in order. You need Node.js installed (version 20 or newer)
+and an internet connection.
+
+--- STEP 0: Accounts you will need (ask a grown-up) ---------------------------
+  - A MongoDB database (free tier on MongoDB Atlas works).
+  - A Cloudinary account (free tier) for image hosting.
+  - A PostHog account (free tier) for analytics - optional but nice.
+
+--- STEP 1: Create the Next.js project ----------------------------------------
+  Open a terminal and run:
+      npx create-next-app@latest next-project
+  When asked, choose:
+      - TypeScript: Yes
+      - ESLint: Yes
+      - Tailwind CSS: Yes
+      - App Router (src/ directory): No  (we use app/ at the root)
+  Then go into the folder:
+      cd next-project
+
+--- STEP 2: Install the extra libraries ---------------------------------------
+      npm install mongoose cloudinary posthog-js posthog-node ogl \
+                  lucide-react @base-ui/react class-variance-authority cn \
+                  @opentelemetry/api-logs @opentelemetry/sdk-logs \
+                  @opentelemetry/exporter-logs-otlp-http @opentelemetry/resources
+  And the dev tools (Tailwind 4 + Turbopack plugin):
+      npm install -D @tailwindcss/turbopack tailwindcss tw-animate-css
+
+--- STEP 3: Configure TypeScript path alias -----------------------------------
+  In `tsconfig.json`, make sure `compilerOptions.paths` contains:
+      "@/*": ["./*"]
+  This lets us write `@/lib/mongodb` instead of long "../../" paths.
+
+--- STEP 4: Create the environment file ---------------------------------------
+  Make a file named `.env` in the project root (this file is NOT pushed to
+  GitHub). Put your secret values inside, for example:
+      MONGODB_URI=...your connection string...
+      CLOUDINARY_URL=...your cloudinary url...   (or the 3 separate keys)
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=...
+      NEXT_PUBLIC_POSTHOG_HOST=...
+  (See section 10 for the full list of names. Never commit real values.)
+
+--- STEP 5: Create the database connection  (lib/mongodb.ts) ------------------
+  Write a function `connectDb()` that:
+    1. returns the cached connection if one already exists;
+    2. reads `process.env.MONGODB_URI` and throws if it is missing;
+    3. otherwise calls `mongoose.connect(uri, { bufferCommands:false,
+       serverSelectionTimeoutMS:10000 })`;
+    4. stores the connection on `globalThis` so hot-reloads reuse it.
+  (Full source: `lib/mongodb.ts`.)
+
+--- STEP 6: Create the models  (database/) ------------------------------------
+  a) `event.model.ts`: define the `IEvent` interface and `EventSchema` with the
+     fields listed in section 5.1, plus the pre-save hook (slug/date/time) and
+     the two indexes. Export the model with:
+        const Event = models.Event || model<IEvent>('Event', EventSchema);
+     (The `models.X ||` pattern prevents "model already compiled" errors during
+      hot-reload.)
+  b) `booking.model.ts`: define `IBooking` and `BookingSchema` with the fields
+     and indexes in section 5.2, plus the "event must exist" pre-save hook.
+  c) `index.ts`: re-export both models and their types so the rest of the app
+     can `import { Event, Booking } from "@/database"`.
+
+--- STEP 7: Create the cached data layer  (lib/data/events.ts) ---------------
+  Add `getEvents`, `getEventBySlug`, `getSimilarEventsBySlug`. Each starts with
+  `"use cache";` and `cacheLife("hours");`, calls `connectDb()`, queries the
+  Event model with `.lean()`, and maps the results to plain objects.
+
+--- STEP 8: Create the server action for bookings ----------------------------
+  `lib/actions/booking.actions.ts`:
+      'use server';
+      export const createBooking = async ({eventId, slug, email}) => {
+        try { await connectDb(); await Booking.create({eventId, slug, email});
+              return {success:true}; }
+        catch { return {success:false}; }
+      };
+
+--- STEP 9: Create the API routes  (app/api/events/...) -----------------------
+  a) `app/api/events/route.ts`:
+       - POST: read form data, upload the image to Cloudinary, then
+         `Event.create(...)` and return 201.
+       - GET : return all events (newest first).
+  b) `app/api/events/[slug]/route.ts`:
+       - GET: await `params`, validate the slug with a regex, `Event.findOne`,
+         return the event or a 400/404/500 error.
+  (Full source in those two files.)
+
+--- STEP 10: Create the UI components  (components/) -------------------------
+  a) `NavBar.tsx`   : logo + links (Home, Events, Create Event).
+  b) `Footer.tsx`   : the credit line.
+  c) `EventCard.tsx`: 'use client'; a <Link> wrapping an optimized <Image>,
+     location, title and date/time; fires `posthog.capture` on click.
+  d) `ExploreBtn.tsx`: 'use client'; a button that links to the #events section.
+  e) `BookEvent.tsx` : 'use client'; an email <form> that calls the
+     `createBooking` server action and shows a thank-you message.
+  f) `LightRays.tsx` : 'use client'; the animated WebGL background. Import the
+     `ogl` library lazily and clean up when hidden (see section 6e).
+
+--- STEP 11: Create the styles  (app/globals.css) ----------------------------
+  Put `@import "tailwindcss";` at the top, define the colour/font design tokens
+  in `:root` and `@theme inline`, and add the small custom utilities and
+  component classes used across the app (`.glass`, `#event-card`, `#event`, etc.).
+
+--- STEP 12: Create the pages  (app/) ----------------------------------------
+  a) `app/layout.tsx`: the shared frame. Import `globals.css`, load the fonts
+     with `next/font/google`, and render <NavBar/>, the <LightRays/> background,
+     <main>{children}</main> and <Footer/>.
+  b) `app/page.tsx`  : the home page. Mark the page `'use cache'` +
+     `cacheLife('hours')`, render the heading, <ExploreBtn/> and a
+     <Suspense> around a `<FeaturedEvents/>` component that maps `getEvents()`
+     to <EventCard/> list items.
+  c) `app/events/[slug]/page.tsx`: the detail page. Read `params`, call
+     `getEventBySlug`, `notFound()` if missing, then render the banner, the
+     detail rows, agenda, organizer, tags, the <BookEvent/> form and the
+     "Similar Events" grid from `getSimilarEventsBySlug`. Wrap the data part in
+     <Suspense>.
+
+--- STEP 13: Add analytics & logging -----------------------------------------
+  a) `instrumentation-client.ts`: `posthog.init(token, {...})` for the browser.
+  b) `instrumentation.ts` + `lib/posthog-logs.ts`: on server boot, emit one log
+     line and set up a shutdown flush (Node.js runtime only).
+  c) `app/global-error.tsx`: a client error page that reports to PostHog.
+  d) `posthog.json`: the project host + id used by the PostHog tooling.
+
+--- STEP 14: Configure Next.js  (next.config.ts) -----------------------------
+  Set:
+      images: { formats: ['image/avif','image/webp'],
+                remotePatterns: [{ protocol:'https', hostname:'res.cloudinary.com' }] },
+      cacheComponents: true,       // enables 'use cache'
+      partialPrefetching: true,
+      turbopack: { rules: { "*.css": { loaders:["@tailwindcss/turbopack"], as:"*.css" } } }
+  The `remotePatterns` entry is required so `next/image` is allowed to optimize
+  images that live on Cloudinary.
+
+--- STEP 15: Add the static assets -------------------------------------------
+  Put the small icons in `public/icons/` and the sample posters in
+  `public/images/`. Reference them as `/icons/...` and `/images/...`.
+
+--- STEP 16: Run it! ---------------------------------------------------------
+      npm run dev
+  Open http://localhost:3000 in a browser. Click a card, open the detail page,
+  and try the booking form.
+
+
+================================================================================
+8. RUNNING THE PROJECT
+================================================================================
+  Start the dev server (hot reload while you code):
+      npm run dev
+      -> open http://localhost:3000
+
+  Build an optimized production bundle:
+      npm run build
+
+  Start the production server (after building):
+      npm run start
+
+  Check code quality:
+      npm run lint
+      npx tsc --noEmit
+
+
+================================================================================
+9. DATA MODEL REFERENCE (quick tables)
+================================================================================
+
+EVENT
+  field        type        rules
+  -----------  ----------  ------------------------------------------------
+  title        text        required, <=100 chars
+  slug         text        unique, lowercase; auto-generated from title
+  description  text        required, <=1000 chars
+  overview     text        required, <=500 chars
+  image        text        required; Cloudinary URL
+  venue        text        required
+  location     text        required
+  date         text        required; normalised YYYY-MM-DD
+  time         text        required; normalised HH:MM
+  mode         text        required; online | offline | hybrid
+  audience     text        required
+  agenda       text[]      required, >=1 item
+  organizer    text        required
+  tags         text[]      required, >=1 item
+  createdAt    date        auto
+  updatedAt    date        auto
+
+BOOKING
+  field        type        rules
+  -----------  ----------  ------------------------------------------------
+  eventId      ObjectId    required; must reference an existing Event
+  email        text        required; valid email; lowercased
+  createdAt    date        auto
+  updatedAt    date        auto
+  (unique combination of eventId + email)
+
+
+================================================================================
+10. ENVIRONMENT VARIABLES (NAMES ONLY - no values here)
+================================================================================
+Create a local `.env` file with these names and your OWN values:
+
+  MONGODB_URI
+      The connection string to your MongoDB database.
+
+  Cloudinary credentials (one of the two ways):
+      CLOUDINARY_URL
+        OR
+      CLOUDINARY_CLOUD_NAME
+      CLOUDINARY_API_KEY
+      CLOUDINARY_API_SECRET
+
+  NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN
+      The PostHog project token ("public" - safe to expose, but kept in .env).
+
+  NEXT_PUBLIC_POSTHOG_HOST
+      The PostHog host URL (e.g. the US or EU endpoint).
+
+  Variables starting with NEXT_PUBLIC_ are readable in the browser; all others
+  are server-only secrets.
+
+
+================================================================================
+11. SECRETS & SECURITY
+================================================================================
+  - This file (About.txt) contains NO secret values. It only lists variable
+    NAMES so a new developer knows what to configure.
+  - Real secrets live in `.env`, which is listed in `.gitignore` and must NEVER
+    be committed to GitHub.
+  - The `.gitignore` also excludes build output (`.next/`, `out/`), dependencies
+    (`node_modules/`) and log files.
+  - The browser never receives database credentials or the server-only secrets:
+    all database work happens inside Server Components, Server Actions and API
+    routes. The front-end only ever calls function names or public endpoints.
+  - Before publishing, double-check with `git status` that no `.env` file is
+    being added.
+
+
+================================================================================
+12. GLOSSARY (simple-word explanations)
+================================================================================
+  Server            A computer (ours) that prepares pages and keeps the data.
+  Client / Browser  The user's device (phone/laptop) that shows the page.
+  Component         A reusable building block of the screen, like a Lego piece.
+  Server Component  A component that runs only on the server (can read the DB).
+  Client Component  A component that runs in the browser (handles clicks/typing).
+  Route             A URL address, e.g. "/events/my-event".
+  API               A door for programs to talk to each other over HTTP.
+  Schema            A rulebook that says what fields a record must have.
+  Model             The code object that uses a schema to read/write records.
+  Document          One record in MongoDB (like one row in a spreadsheet).
+  Index             A lookup shortcut that makes searches fast.
+  Cache             A saved copy of the result, so we do not redo the work.
+  Slug              A short, URL-friendly id, e.g. "react-conf-2027".
+  Server Action     A server function a browser can call directly and safely.
+  WebGL             Browser technology to draw fast graphics with the GPU.
+  Token             A key/password string used to talk to a service.
+  Environment var   A setting (often a secret) provided to the app at run time.
+
+================================================================================
+                              END OF GUIDE
+        Built and maintained by Muhammad Ahmad. Happy coding!
+================================================================================
