@@ -44,18 +44,25 @@ export const getEvents = async (): Promise<EventListItem[]> => {
   "use cache";
   cacheLife("hours");
 
-  await connectDb();
+  try {
+    await connectDb();
 
-  const events = await Event.find().sort({ createdAt: -1 }).lean();
+    const events = await Event.find().sort({ createdAt: -1 }).lean();
 
-  return events.map((event) => ({
-    title: event.title,
-    slug: event.slug,
-    image: event.image,
-    location: event.location,
-    date: event.date,
-    time: event.time,
-  }));
+    return events.map((event) => ({
+      title: event.title,
+      slug: event.slug,
+      image: event.image,
+      location: event.location,
+      date: event.date,
+      time: event.time,
+    }));
+  } catch (error) {
+    // A build/CI environment may not have a reachable database. Returning an
+    // empty list keeps prerendering (and the build) from failing.
+    console.error("getEvents failed:", error);
+    return [];
+  }
 };
 
 /** Events sharing at least one tag with the given slug, excluding itself. */
@@ -65,26 +72,33 @@ export const getSimilarEventsBySlug = async (
   "use cache";
   cacheLife("hours");
 
-  await connectDb();
+  try {
+    await connectDb();
 
-  const event = await Event.findOne({
-    slug: slug.trim().toLowerCase(),
-  }).lean();
-  if (!event) return [];
+    const event = await Event.findOne({
+      slug: slug.trim().toLowerCase(),
+    }).lean();
+    if (!event) return [];
 
-  const similar = await Event.find({
-    _id: { $ne: event._id },
-    tags: { $in: event.tags },
-  }).lean();
+    const similar = await Event.find({
+      _id: { $ne: event._id },
+      tags: { $in: event.tags },
+    }).lean();
 
-  return similar.map((item) => ({
-    title: item.title,
-    slug: item.slug,
-    image: item.image,
-    location: item.location,
-    date: item.date,
-    time: item.time,
-  }));
+    return similar.map((item) => ({
+      title: item.title,
+      slug: item.slug,
+      image: item.image,
+      location: item.location,
+      date: item.date,
+      time: item.time,
+    }));
+  } catch (error) {
+    // Unreachable database (e.g. during a DB-less build): render no similar
+    // events instead of failing the page.
+    console.error("getSimilarEventsBySlug failed:", error);
+    return [];
+  }
 };
 
 /** A single event by slug, or `null` when it does not exist. */
@@ -94,25 +108,32 @@ export const getEventBySlug = async (
   "use cache";
   cacheLife("hours");
 
-  await connectDb();
+  try {
+    await connectDb();
 
-  const event = await Event.findOne({ slug: slug.trim().toLowerCase() }).lean();
-  if (!event) return null;
+    const event = await Event.findOne({ slug: slug.trim().toLowerCase() }).lean();
+    if (!event) return null;
 
-  return {
-    id: String(event._id),
-    title: event.title,
-    slug: event.slug,
-    description: event.description,
-    overview: event.overview,
-    image: event.image,
-    location: event.location,
-    date: event.date,
-    time: event.time,
-    mode: event.mode,
-    audience: event.audience,
-    agenda: event.agenda,
-    organizer: event.organizer,
-    tags: event.tags,
-  };
+    return {
+      id: String(event._id),
+      title: event.title,
+      slug: event.slug,
+      description: event.description,
+      overview: event.overview,
+      image: event.image,
+      location: event.location,
+      date: event.date,
+      time: event.time,
+      mode: event.mode,
+      audience: event.audience,
+      agenda: event.agenda,
+      organizer: event.organizer,
+      tags: event.tags,
+    };
+  } catch (error) {
+    // Unreachable database (e.g. during a DB-less build): treat it as "not
+    // found" so the page can render its 404 state instead of crashing.
+    console.error("getEventBySlug failed:", error);
+    return null;
+  }
 };
