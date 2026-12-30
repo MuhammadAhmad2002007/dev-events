@@ -1,13 +1,16 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import EventCard from "@/components/EventCard";
 import ExploreBtn from "@/components/ExploreBtn";
 import { getEvents } from "@/lib/data/events";
-import { cacheLife } from "next/cache";
 
-// Events stream in behind the <Suspense> boundary while the static shell is
-// prerendered. `getEvents` is cached, so it reads MongoDB directly instead of
-// making an HTTP round-trip to this app's own API route on every request.
+// Events are read per request (after `connection()`), so the deployed site
+// always reflects the live database instead of a value baked in at build time.
+// The static shell (heading + button) still renders instantly, while the list
+// streams in behind the <Suspense> boundary.
 const FeaturedEvents = async () => {
+  await connection();
+
   const events = await getEvents();
 
   return (
@@ -22,9 +25,7 @@ const FeaturedEvents = async () => {
   );
 };
 
-const Page = async() => {
-  'use cache';
-  cacheLife('hours');
+const Page = () => {
   return (
     <section>
       <h1 className="text-center">
