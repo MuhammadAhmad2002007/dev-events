@@ -2,11 +2,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import BookEvent from "@/components/BookEvent";
-import { IEvent } from "@/database";
 import EventCard from "@/components/EventCard";
-import getSimilarEventsBySlug from "@/lib/actions/event.actions";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+import { getEventBySlug, getSimilarEventsBySlug } from "@/lib/data/events";
 
 const EventDetailItem = ({
   icon,
@@ -52,24 +49,24 @@ const EventDetails = async ({
   params: Promise<{ slug: string }>;
 }) => {
   const { slug } = await params;
-  const request = await fetch(`${BASE_URL}/api/events/${slug}`);
-  const {
-    event: {
-      description,
-      image,
-      overview,
-      date,
-      time,
-      location,
-      mode,
-      agenda,
-      audience,
-      tags,
-      organizer,
-    },
-  } = await request.json();
 
-  if (!description) return notFound();
+  const event = await getEventBySlug(slug);
+  if (!event) return notFound();
+
+  const {
+    id,
+    description,
+    image,
+    overview,
+    date,
+    time,
+    location,
+    mode,
+    agenda,
+    audience,
+    tags,
+    organizer,
+  } = event;
 
   // `agenda`/`tags` are `string[]`. Some older documents stored a single
   // JSON-encoded string instead, so normalize both shapes before rendering.
@@ -84,7 +81,7 @@ const EventDetails = async ({
 
   const bookings = 10;
 
-  const similarEvents: IEvent[] = await getSimilarEventsBySlug(slug);
+  const similarEvents = await getSimilarEventsBySlug(slug);
 
   return (
     <section id="event">
@@ -143,7 +140,7 @@ const EventDetails = async ({
             ) : (
               <p className="text-sm">Be the First To Book Your Spot!</p>
             )}
-            <BookEvent />
+            <BookEvent eventId={id} slug={slug} />
           </div>
         </aside>
       </div>
@@ -151,9 +148,7 @@ const EventDetails = async ({
         <h2>Similar Events</h2>
         <div className="events">
           {similarEvents.length > 0 &&
-            similarEvents.map((similarEvent: IEvent) => (
-              // Mongoose documents contain BSON types (ObjectId, etc.) that
-              // can't be serialized to a Client Component, so pass plain fields.
+            similarEvents.map((similarEvent) => (
               <EventCard
                 key={similarEvent.slug}
                 title={similarEvent.title}

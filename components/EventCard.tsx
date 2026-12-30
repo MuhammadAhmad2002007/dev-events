@@ -32,6 +32,7 @@ const EventCard = ({ title, image, slug, location, date, time }: Props) => {
         alt={title}
         width={410}
         height={300}
+        sizes="(max-width: 768px) 100vw, 410px"
         className="poster"
       />
       <div className="flex flex-row gap-2">

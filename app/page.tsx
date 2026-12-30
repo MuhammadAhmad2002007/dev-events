@@ -1,22 +1,20 @@
 import { Suspense } from "react";
 import EventCard from "@/components/EventCard";
 import ExploreBtn from "@/components/ExploreBtn";
-import { IEvent } from "@/database";
+import { getEvents } from "@/lib/data/events";
+import { cacheLife } from "next/cache";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
-
-// Data-dependent part lives in its own component so it can stream in
-// behind a <Suspense> boundary while the static shell is prerendered.
+// Events stream in behind the <Suspense> boundary while the static shell is
+// prerendered. `getEvents` is cached, so it reads MongoDB directly instead of
+// making an HTTP round-trip to this app's own API route on every request.
 const FeaturedEvents = async () => {
-  const res = await fetch(`${BASE_URL}/api/events`);
-  const { events } = await res.json();
+  const events = await getEvents();
 
   return (
     <ul className="events list-none">
-      {events &&
-        events.length > 0 &&
-        events.map((event: IEvent) => (
-          <li key={event.title}>
+      {events.length > 0 &&
+        events.map((event) => (
+          <li key={event.slug}>
             <EventCard {...event} />
           </li>
         ))}
@@ -24,7 +22,9 @@ const FeaturedEvents = async () => {
   );
 };
 
-const Page = () => {
+const Page = async() => {
+  'use cache';
+  cacheLife('hours');
   return (
     <section>
       <h1 className="text-center">

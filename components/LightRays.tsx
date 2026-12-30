@@ -2,7 +2,9 @@
 
 // import LightRays from "./components/LightRays";
 import { useRef, useEffect, useState } from "react";
-import { Renderer, Program, Triangle, Mesh } from "ogl";
+// Type-only import: erased at build time, so `ogl` is not pulled into the
+// initial JS bundle. The runtime values are imported lazily below.
+import type { Renderer, Mesh } from "ogl";
 
 export type RaysOrigin =
   | "top-center"
@@ -151,6 +153,10 @@ const LightRays: React.FC<LightRaysProps> = ({
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       if (!containerRef.current) return;
+
+      // Load the WebGL library on demand so it stays out of the initial JS
+      // bundle; it is only needed once this decorative background is visible.
+      const { Renderer, Program, Triangle, Mesh } = await import("ogl");
 
       const renderer = new Renderer({
         dpr: Math.min(window.devicePixelRatio, 2),
