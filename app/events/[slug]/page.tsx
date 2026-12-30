@@ -165,13 +165,61 @@ const EventDetails = async ({
   );
 };
 
+/**
+ * Placeholder shown while the event details stream in. It reuses the `#event`
+ * layout classes so the page keeps its shape (banner, details, booking card)
+ * instead of jumping when the real content arrives.
+ */
+const EventDetailsSkeleton = () => (
+  <section
+    id="event"
+    role="status"
+    aria-live="polite"
+    className="animate-pulse"
+  >
+    <span className="sr-only">Loading event…</span>
+    <div className="header">
+      <div className="h-8 w-64 rounded bg-dark-200" />
+      <div className="h-4 w-full rounded bg-dark-200" />
+      <div className="h-4 w-4/5 rounded bg-dark-200" />
+    </div>
+    <div className="details">
+      <div className="content">
+        <div className="banner h-[457px] bg-dark-200" />
+        <section className="flex-col-gap-2">
+          <div className="h-7 w-40 rounded bg-dark-200" />
+          <div className="h-4 w-full rounded bg-dark-200" />
+          <div className="h-4 w-11/12 rounded bg-dark-200" />
+          <div className="h-4 w-2/3 rounded bg-dark-200" />
+        </section>
+        <section className="flex-col-gap-2">
+          <div className="h-7 w-44 rounded bg-dark-200" />
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div key={index} className="flex-row-gap-2 items-center">
+              <div className="h-4 w-4 rounded bg-dark-200" />
+              <div className="h-4 w-48 rounded bg-dark-200" />
+            </div>
+          ))}
+        </section>
+      </div>
+      <aside className="booking">
+        <div className="signup-card">
+          <div className="h-7 w-40 rounded bg-dark-200" />
+          <div className="h-4 w-full rounded bg-dark-200" />
+          <div className="h-11 w-full rounded-[6px] bg-dark-200" />
+        </div>
+      </aside>
+    </div>
+  </section>
+);
+
 const EventDetailsPage = ({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) => {
   return (
-    <Suspense>
+    <Suspense fallback={<EventDetailsSkeleton />}>
       <EventDetails params={params} />
     </Suspense>
   );
