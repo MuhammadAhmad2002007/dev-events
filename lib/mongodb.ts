@@ -1,3 +1,4 @@
+import { getServers, promises as dnsPromises } from "node:dns";
 import mongoose, { type ConnectOptions, type Mongoose } from "mongoose";
 
 // Server-only module. Mongoose relies on Node.js APIs and must never be
@@ -21,6 +22,83 @@ declare global {
 const cached: MongooseCache =
   globalThis._mongooseCache ??
   (globalThis._mongooseCache = { conn: null, promise: null });
+
+// Used only when the machine's configured DNS servers are unreachable.
+const FALLBACK_DNS_SERVERS = ["223.5.5.5", "8.8.8.8"];
+
+/**
+ * DNS servers to hand to the explicit resolver.
+ *
+ * A VPN, proxy, or virtual adapter can leave Node pointed at a dead loopback
+ * DNS server (`127.0.0.1`). When every configured server is loopback, fall
+ * back to public resolvers.
+ */
+function usableDnsServers(): string[] {
+  const configured = getServers();
+  const hasUsableServer = configured.some(
+    (server) => server !== "127.0.0.1" && server !== "::1",
+  );
+  return hasUsableServer ? configured : FALLBACK_DNS_SERVERS;
+}
+
+const SRV_URI_PATTERN =
+  /^mongodb\+srv:\/\/([^@/]*)@([^/?]+)(\/[^?]*)?(?:\?(.*))?$/;
+
+/**
+ * Rewrites a `mongodb+srv://` URI into an equivalent `mongodb://` URI whose
+ * seed list was resolved explicitly.
+ *
+ * The driver resolves SRV/TXT records through Node's default DNS channel,
+ * which on some machines (a stale loopback nameserver) refuses every query
+ * even though the operating system resolves names fine. An explicit `Resolver`
+ * gets its own channel and works, so we use it to discover the shard hosts and
+ * connect with a normal URI. Non-SRV URIs are returned unchanged.
+ */
+async function resolveSrvUri(uri: string): Promise<string> {
+  const match = SRV_URI_PATTERN.exec(uri);
+  if (!match) {
+    return uri;
+  }
+
+  const [, userinfo, host, rawPath, rawQuery] = match;
+  const path = rawPath || "/";
+  const params = new URLSearchParams(rawQuery ?? "");
+
+  const resolver = new dnsPromises.Resolver();
+  resolver.setServers(usableDnsServers());
+
+  const [srvRecords, txtRecords] = await Promise.all([
+    resolver.resolveSrv(`_mongodb._tcp.${host}`),
+    // TXT is optional; some deployments omit it.
+    resolver.resolveTxt(host).catch(() => [] as string[][]),
+  ]);
+
+  if (srvRecords.length === 0) {
+    return uri;
+  }
+
+  const hosts = srvRecords
+    .map((record) => `${record.name}:${record.port}`)
+    .join(",");
+
+  // `mongodb+srv://` implies TLS, but a plain `mongodb://` URI does not.
+  if (!params.has("tls") && !params.has("ssl")) {
+    params.set("tls", "true");
+  }
+  // Atlas (and others) publish options such as `authSource`/`replicaSet` in a
+  // TXT record. Values already present in the URI win.
+  for (const chunks of txtRecords) {
+    for (const option of chunks.join("").split("&")) {
+      const [key, value] = option.split("=");
+      if (key && value && !params.has(key)) {
+        params.set(key, value);
+      }
+    }
+  }
+
+  const credentials = userinfo ? `${userinfo}@` : "";
+  return `mongodb://${credentials}${hosts}${path}?${params.toString()}`;
+}
 
 /**
  * Returns a cached Mongoose connection, opening one on the first call.
@@ -51,7 +129,16 @@ export async function connectDb(): Promise<Mongoose> {
       serverSelectionTimeoutMS: 10_000,
     };
 
-    cached.promise = mongoose.connect(uri, options);
+    cached.promise = resolveSrvUri(uri)
+      .catch((error) => {
+        // Manual resolution failed; let the driver try the original URI.
+        console.error(
+          "Could not resolve the MongoDB SRV record, using the original URI:",
+          error,
+        );
+        return uri;
+      })
+      .then((target) => mongoose.connect(target, options));
   }
 
   try {
